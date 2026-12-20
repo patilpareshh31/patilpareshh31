@@ -52,22 +52,16 @@ if not user:
 years = user["contributionsCollection"]["contributionYears"]
 
 query = """
-query($login: String!, $from: DateTime!, $to: DateTime!, $cursor: String) {
+query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
     contributionsCollection(from: $from, to: $to) {
-      repositoryContributions(first: 100, after: $cursor) {
-        pageInfo {
-          hasNextPage
-          endCursor
+      commitContributionsByRepository {
+        repository {
+          nameWithOwner
+          url
         }
-        nodes {
-          repository {
-            nameWithOwner
-            url
-          }
-          contributions {
-            totalCount
-          }
+        contributions {
+          totalCount
         }
       }
     }
@@ -78,30 +72,20 @@ query($login: String!, $from: DateTime!, $to: DateTime!, $cursor: String) {
 totals = {}
 
 for year in years:
-    cursor = None
+    result = graphql(query, {
+        "login": USERNAME,
+        "from": f"{year}-01-01T00:00:00Z",
+        "to": f"{year}-12-31T23:59:59Z"
+    })
 
-    while True:
-        result = graphql(query, {
-            "login": USERNAME,
-            "from": f"{year}-01-01T00:00:00Z",
-            "to": f"{year}-12-31T23:59:59Z",
-            "cursor": cursor
-        })
+    repositories = result["user"]["contributionsCollection"][
+        "commitContributionsByRepository"
+    ]
 
-        connection = result["user"]["contributionsCollection"][
-            "repositoryContributions"
-        ]
-
-        for node in connection["nodes"]:
-            repo = node["repository"]["nameWithOwner"]
-            totals[repo] = totals.get(repo, 0) + node[
-                "contributions"
-            ]["totalCount"]
-
-        if not connection["pageInfo"]["hasNextPage"]:
-            break
-
-        cursor = connection["pageInfo"]["endCursor"]
+    for item in repositories:
+        repo = item["repository"]["nameWithOwner"]
+        count = item["contributions"]["totalCount"]
+        totals[repo] = totals.get(repo, 0) + count
 
 top = sorted(
     totals.items(),
